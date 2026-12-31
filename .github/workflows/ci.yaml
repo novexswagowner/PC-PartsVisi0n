@@ -1,4 +1,4 @@
-name: CI
+name: CI and publish
 
 on:
   push:
@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  packages: write
 
 jobs:
   api-checks:
@@ -21,7 +22,7 @@ jobs:
         run: docker compose config --quiet
 
       - name: Build API image
-        run: docker build -f Dockerfile.api -t pc-parts-api:ci .
+        run: docker build -f Dockerfile.api --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" -t pc-parts-api:ci .
 
       - name: Run API tests
         run: |
@@ -30,3 +31,15 @@ jobs:
             -v "${{ github.workspace }}/pytest.ini:/app/pytest.ini:ro" \
             pc-parts-api:ci \
             sh -c 'python -m pip install --no-cache-dir pytest==9.2.0 httpx==0.29.0 && python -m pytest -v -m "not integration"'
+
+      - name: Publish tested image to GHCR
+        if: ${{ success() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag pc-parts-api:ci "$IMAGE:sha-$GITHUB_SHA"
+          docker tag pc-parts-api:ci "$IMAGE:latest"
+          docker push "$IMAGE:sha-$GITHUB_SHA"
+          docker push "$IMAGE:latest"
