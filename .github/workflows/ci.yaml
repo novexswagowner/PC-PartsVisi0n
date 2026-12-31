@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  api-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Validate Docker Compose
+        run: docker compose config --quiet
+
+      - name: Build API image
+        run: docker build -f Dockerfile.api -t pc-parts-api:ci .
+
+      - name: Run API tests
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}/tests:/app/tests:ro" \
+            -v "${{ github.workspace }}/pytest.ini:/app/pytest.ini:ro" \
+            pc-parts-api:ci \
+            sh -c 'python -m pip install --no-cache-dir pytest==9.2.0 httpx==0.29.0 && python -m pytest -v -m "not integration"'
